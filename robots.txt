@@ -1,6 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /_astro/
 Disallow: /sw.js
 
 # AI Search & Retrieval Crawlers (Google AI Overview, Gemini, ChatGPT Search, Perplexity, Claude)
