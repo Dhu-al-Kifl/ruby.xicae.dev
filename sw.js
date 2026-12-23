@@ -3,7 +3,7 @@
  * Manages static shell cache and offline CacheStorage ('webcode-wasm-v1').
  * Strictly < 120 lines.
  */
-const SHELL_CACHE = 'webcode-cache-v2';
+const SHELL_CACHE = 'webcode-cache-v3';
 const WASM_CACHE = 'webcode-wasm-v1';
 
 const STATIC_ASSETS = [
@@ -15,9 +15,8 @@ const STATIC_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
+    caches.open(SHELL_CACHE).then((cache) => cache.addAll(STATIC_ASSETS)).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -25,7 +24,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== SHELL_CACHE && key !== WASM_CACHE) {
+          if (/^webcode-cache-v\d+$/.test(key) && key !== SHELL_CACHE) {
             return caches.delete(key);
           }
         })
@@ -41,7 +40,7 @@ function isWasmOrRuntimeAsset(url) {
     url.includes('wasmoon') ||
     url.includes('@ruby/') ||
     url.includes('ruby.wasm') ||
-    /\.(wasm|whl|zip)(\?.*)?$/i.test(url) ||
+    /\.(wasm|whl)(\?.*)?$/i.test(url) ||
     url.includes('pyodide-lock.json')
   );
 }
@@ -55,12 +54,17 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request).catch(async () => {
         const cache = await caches.open(SHELL_CACHE);
-        return (await cache.match(event.request)) || 
-               (await cache.match('/editor/')) || 
-               (await cache.match('/')) || 
-               new Response('<h1>WebCode Offline</h1><p>Please check your connection.</p>', {
-                 headers: { 'Content-Type': 'text/html' }
-               });
+        const target = new URL(event.request.url);
+        const cached = await cache.match(event.request);
+        if (cached) return cached;
+        if (target.origin === self.location.origin && ['/editor', '/editor/'].includes(target.pathname)) {
+          const editor = await cache.match('/editor/');
+          if (editor) return editor;
+        }
+        return new Response('<h1>WebCode Offline</h1><p>Please check your connection.</p>', {
+          status: 503,
+          headers: { 'Content-Type': 'text/html' }
+        });
       })
     );
     return;
@@ -74,7 +78,7 @@ self.addEventListener('fetch', (event) => {
         if (cached) return cached;
 
         try {
-          const networkRes = await fetch(event.request, { mode: 'cors' });
+          const networkRes = await fetch(event.request);
           if (networkRes.ok) {
             cache.put(event.request, networkRes.clone());
           }
