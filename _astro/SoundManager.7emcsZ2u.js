@@ -37,11 +37,11 @@ function e(e){return new Promise((t,n)=>{e.oncomplete=e.onsuccess=()=>t(e.result
         async function initRuby() {
           if (rubyVM) return rubyVM;
           importScripts('https://cdn.jsdelivr.net/npm/@ruby/wasm-wasi@2.6.2/dist/browser.umd.js');
-          var rw = self.rubyWasm || self.rubyWasmModule || (typeof rubyWasm !== 'undefined' ? rubyWasm : null);
+          var rw = self['ruby-wasm-wasi'] || self.rubyWasm || self.rubyWasmModule || (typeof rubyWasm !== 'undefined' ? rubyWasm : null);
           if (!rw) throw new Error('Ruby WASM runtime global not found');
           var fetchPromise = fetch('https://cdn.jsdelivr.net/npm/@ruby/3.3-wasm-wasi@2.6.2/dist/ruby.wasm');
           var timeoutPromise = new Promise(function(_, reject) {
-            setTimeout(function() { reject(new Error('WASM fetch timeout')); }, 3500);
+            setTimeout(function() { reject(new Error('WASM fetch timeout')); }, 30000);
           });
           var response = await Promise.race([fetchPromise, timeoutPromise]);
           if (!response.ok) throw new Error('Failed to fetch ruby.wasm binary (' + response.status + ')');
