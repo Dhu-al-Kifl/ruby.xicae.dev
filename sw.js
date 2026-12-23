@@ -3,7 +3,7 @@
  * Manages static shell cache and offline CacheStorage ('webcode-wasm-v1').
  * Strictly < 120 lines.
  */
-const SHELL_CACHE = 'webcode-cache-v3';
+const SHELL_CACHE = 'webcode-cache-v4';
 const WASM_CACHE = 'webcode-wasm-v1';
 
 const STATIC_ASSETS = [
@@ -15,7 +15,7 @@ const STATIC_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(SHELL_CACHE).then((cache) => cache.addAll(STATIC_ASSETS)).then(() => self.skipWaiting())
+    caches.open(SHELL_CACHE).then((cache) => cache.addAll(STATIC_ASSETS.map(path => new Request(path, { cache: "reload" })))).then(() => self.skipWaiting())
   );
 });
 
@@ -52,7 +52,17 @@ self.addEventListener('fetch', (event) => {
   // 1. Navigation requests (HTML pages): Network-first with cache fallback
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(async () => {
+      fetch(event.request, { cache: 'no-cache' }).then(async response => {
+        const target = new URL(event.request.url);
+        if (response.ok && target.origin === self.location.origin && ['/', '/editor/', '/editor'].includes(target.pathname)) {
+          const key = target.pathname === '/' ? '/' : '/editor/';
+          try {
+            const cache = await caches.open(SHELL_CACHE);
+            await cache.put(key, response.clone());
+          } catch { /* Cache quota must never block online navigation. */ }
+        }
+        return response;
+      }).catch(async () => {
         const cache = await caches.open(SHELL_CACHE);
         const target = new URL(event.request.url);
         const cached = await cache.match(event.request);
